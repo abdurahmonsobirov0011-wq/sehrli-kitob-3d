@@ -1,0 +1,462 @@
+:root {
+  --bg-void: #03020a;
+  --gold-bright: #fae3a2;
+  --gold-mid: #d6a952;
+  --pearl: #f7f4ef;
+  --pearl-muted: rgba(247, 244, 239, 0.72);
+  --glass-bg: rgba(255, 255, 255, 0.08);
+  --glass-bg-strong: rgba(20, 16, 30, 0.42);
+  --glass-bg-hover: rgba(255, 255, 255, 0.16);
+  --glass-border: rgba(255, 255, 255, 0.2);
+  --glass-border-strong: rgba(255, 255, 255, 0.32);
+  --glass-highlight: rgba(255, 255, 255, 0.28);
+  --glass-shadow: 0 18px 48px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.24), inset 0 -1px 0 rgba(255, 255, 255, 0.06);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  background-color: var(--bg-void);
+  color: var(--pearl);
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+
+#canvas-container {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  background: radial-gradient(circle at 50% 48%, #100922 0%, #050311 55%, #020108 100%);
+}
+
+#canvas-container canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  outline: none;
+}
+
+/* Soft cinema vignette for depth without clutter */
+.vignette-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 80% 78% at 50% 48%,
+    rgba(0, 0, 0, 0) 52%,
+    rgba(0, 0, 0, 0.3) 84%,
+    rgba(0, 0, 0, 0.62) 100%
+  );
+}
+
+/* Liquid Glass mobile toggle button */
+.controls-toggle {
+  position: fixed;
+  bottom: max(14px, env(safe-area-inset-bottom));
+  right: max(14px, env(safe-area-inset-right));
+  z-index: 25;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 42px;
+  padding: 9px 15px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.06));
+  border: 1px solid var(--glass-border-strong);
+  backdrop-filter: blur(22px) saturate(165%);
+  -webkit-backdrop-filter: blur(22px) saturate(165%);
+  color: var(--pearl);
+  font-family: inherit;
+  font-size: 0.74rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  box-shadow: var(--glass-shadow);
+  transition: transform 0.18s ease, background 0.22s ease;
+}
+
+.controls-toggle:active {
+  transform: scale(0.95);
+}
+
+.controls-toggle svg {
+  width: 15px;
+  height: 15px;
+  color: var(--gold-bright);
+}
+
+/* Ultra-refined Liquid Glass bottom control dock */
+.control-dock {
+  position: fixed;
+  bottom: max(18px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px 14px;
+  padding: 10px 14px;
+  width: fit-content;
+  max-width: min(96vw, 1140px);
+  border-radius: 26px;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.13) 0%,
+    rgba(255, 255, 255, 0.06) 52%,
+    rgba(16, 12, 28, 0.34) 100%
+  );
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  backdrop-filter: blur(26px) saturate(175%);
+  -webkit-backdrop-filter: blur(26px) saturate(175%);
+  transition: opacity 0.32s ease, transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.control-dock.is-collapsed {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(-50%) translateY(20px) scale(0.97);
+}
+
+.dock-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dock-buttons {
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.dock-divider {
+  width: 1px;
+  height: 24px;
+  background: linear-gradient(180deg, transparent, rgba(255, 255, 255, 0.28), transparent);
+}
+
+/* Frosted pill buttons */
+.dock-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.04) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  color: var(--pearl);
+  font-family: inherit;
+  font-size: 0.74rem;
+  font-weight: 500;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.22s ease, border-color 0.22s ease, transform 0.15s ease, box-shadow 0.22s ease, color 0.2s ease;
+}
+
+.dock-btn svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  opacity: 0.92;
+}
+
+.dock-btn:hover {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.09) 100%);
+  border-color: rgba(255, 255, 255, 0.42);
+  color: #ffffff;
+  box-shadow: 0 4px 16px rgba(255, 255, 255, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.dock-btn:active {
+  transform: scale(0.95);
+}
+
+.dock-btn:disabled {
+  opacity: 0.34;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+.dock-btn.is-active {
+  background: linear-gradient(135deg, rgba(250, 227, 162, 0.28), rgba(255, 255, 255, 0.12));
+  border-color: rgba(250, 227, 162, 0.62);
+  color: var(--gold-bright);
+  box-shadow: 0 0 18px rgba(250, 227, 162, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.dock-btn-primary {
+  background: linear-gradient(135deg, rgba(250, 227, 162, 0.24), rgba(255, 255, 255, 0.1));
+  border-color: rgba(250, 227, 162, 0.45);
+  color: var(--gold-bright);
+}
+
+.dock-btn-nav {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(214, 169, 82, 0.12) 100%);
+  border-color: rgba(250, 227, 162, 0.36);
+  color: var(--gold-bright);
+}
+
+.dock-pager {
+  gap: 7px;
+}
+
+.page-counter {
+  min-width: 48px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--pearl);
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.09);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+/* Glass Sliders */
+.dock-sliders {
+  gap: 14px;
+}
+
+.slider-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.72rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  color: var(--pearl-muted);
+  cursor: pointer;
+}
+
+.slider-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.slider-label svg {
+  width: 13px;
+  height: 13px;
+  color: var(--gold-bright);
+}
+
+.slider-value {
+  min-width: 32px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--pearl);
+  font-size: 0.7rem;
+  font-weight: 500;
+}
+
+input[type='range'] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 86px;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.2);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
+  outline: none;
+  cursor: pointer;
+}
+
+input[type='range']::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 32%, #ffffff 0%, #fae3a2 58%, #d6a952 100%);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35), 0 0 12px rgba(250, 227, 162, 0.45);
+  transition: transform 0.16s ease;
+}
+
+input[type='range']::-webkit-slider-thumb:hover {
+  transform: scale(1.16);
+}
+
+input[type='range']::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fae3a2;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+}
+
+/* WebGL fallback error */
+.webgl-error {
+  position: fixed;
+  inset: 0;
+  z-index: 99;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+  text-align: center;
+  background: #060312;
+  color: var(--pearl);
+}
+
+.webgl-error[hidden] {
+  display: none;
+}
+
+.webgl-error h2 {
+  color: var(--gold-bright);
+  letter-spacing: 0.1em;
+}
+
+/* Tablet breakpoint */
+@media (max-width: 1024px) {
+  .dock-divider {
+    display: none;
+  }
+
+  .control-dock {
+    padding: 10px 12px;
+    gap: 8px 10px;
+    border-radius: 22px;
+  }
+}
+
+/* Full Mobile Phone Responsive Layout */
+@media (max-width: 720px) {
+  .controls-toggle {
+    display: inline-flex;
+  }
+
+  .control-dock {
+    bottom: max(64px, calc(env(safe-area-inset-bottom) + 56px));
+    width: calc(100vw - max(20px, env(safe-area-inset-left) + env(safe-area-inset-right)));
+    max-width: 440px;
+    padding: 12px;
+    border-radius: 24px;
+    flex-direction: column;
+    gap: 10px;
+    backdrop-filter: blur(28px) saturate(180%);
+    -webkit-backdrop-filter: blur(28px) saturate(180%);
+  }
+
+  .dock-buttons {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: 100%;
+    gap: 7px;
+  }
+
+  .dock-btn {
+    min-height: 40px;
+    padding: 8px 6px;
+    font-size: 0.69rem;
+    gap: 4px;
+  }
+
+  .dock-btn svg {
+    width: 13px;
+    height: 13px;
+  }
+
+  .dock-pager {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr auto 1.28fr;
+    gap: 7px;
+  }
+
+  .dock-sliders {
+    flex-direction: column;
+    width: 100%;
+    gap: 10px;
+  }
+
+  .slider-control {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  input[type='range'] {
+    flex: 1;
+    width: auto;
+    min-width: 90px;
+    height: 6px;
+  }
+
+  input[type='range']::-webkit-slider-thumb {
+    width: 20px;
+    height: 20px;
+  }
+
+  input[type='range']::-moz-range-thumb {
+    width: 20px;
+    height: 20px;
+  }
+}
+
+/* Very small phones (e.g. iPhone SE 320px - 375px) */
+@media (max-width: 375px) {
+  .dock-btn {
+    font-size: 0.63rem;
+    padding: 7px 4px;
+  }
+
+  .page-counter {
+    font-size: 0.68rem;
+    min-width: 42px;
+    padding: 5px 7px;
+  }
+}
+
+/* Landscape mobile phones */
+@media (max-height: 480px) and (orientation: landscape) {
+  .controls-toggle {
+    display: inline-flex;
+  }
+
+  .control-dock {
+    bottom: max(56px, env(safe-area-inset-bottom) + 46px);
+    padding: 8px 10px;
+    gap: 6px;
+  }
+
+  .dock-btn {
+    min-height: 32px;
+    padding: 5px 9px;
+    font-size: 0.66rem;
+  }
+}
