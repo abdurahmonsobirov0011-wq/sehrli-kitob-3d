@@ -6,8 +6,20 @@ import * as THREE from 'three';
  * elegantly on both desktop landscape and mobile portrait viewports.
  */
 export function createCamera(width, height) {
+  // Distance matching exact 60% default on the Masshtab slider (min=2.65, max=18.0)
+  const DEFAULT_ZOOM_DIST = 8.78;
+  const TARGET_VISIBLE_W = 4.24; // 3.92 video plane width + comfortable side margin
+  const TARGET_VISIBLE_H = 5.68; // 5.05 video plane height + top/bottom margin
+
+  function computeResponsiveFov(currentAspect) {
+    const safeAspect = Math.max(currentAspect, 0.3);
+    const halfH = Math.max(TARGET_VISIBLE_H * 0.5, (TARGET_VISIBLE_W * 0.5) / safeAspect);
+    const fovDeg = THREE.MathUtils.radToDeg(2 * Math.atan(halfH / DEFAULT_ZOOM_DIST));
+    return THREE.MathUtils.clamp(fovDeg, 38, 66);
+  }
+
   const aspect = Math.max(width / Math.max(height, 1), 0.3);
-  const camera = new THREE.PerspectiveCamera(aspect < 0.8 ? 46 : 38, aspect, 0.1, 60);
+  const camera = new THREE.PerspectiveCamera(computeResponsiveFov(aspect), aspect, 0.1, 60);
 
   function getResponsivePreset(presetName, currentAspect = camera.aspect) {
     const isPortrait = currentAspect < 0.85;
@@ -27,11 +39,11 @@ export function createCamera(width, height) {
       case 'bookApproach':
         return {
           position: new THREE.Vector3(
-            0.35,
-            isPortrait ? 3.95 * Math.min(1.4, portraitScale * 0.78) : 3.8,
-            isPortrait ? 5.65 * portraitScale : 5.4
+            0.32,
+            isPortrait ? 3.55 : 3.45,
+            isPortrait ? 8.15 : 8.22
           ),
-          target: new THREE.Vector3(0, 0.45, 0),
+          target: new THREE.Vector3(0, isPortrait ? 0.45 : 0.45, 0),
         };
       case 'opening':
         return {
@@ -86,13 +98,11 @@ export function createCamera(width, height) {
           target: new THREE.Vector3(0, isPortrait ? 1.05 : 1.12, 0),
         };
       case 'asciiFrame':
+        // Universal distance = 8.78 -> EXACT 60% Masshtab on desktop, tablet, AND mobile!
+        // Responsive FOV automatically keeps full width & height unclipped on narrow phones.
         return {
-          position: new THREE.Vector3(
-            0,
-            2.45,
-            isPortrait ? 11.5 * Math.min(1.25, portraitScale * 0.72) : 8.78
-          ),
-          target: new THREE.Vector3(0, isPortrait ? 2.02 : 2.12, 0),
+          position: new THREE.Vector3(0, 2.45, DEFAULT_ZOOM_DIST),
+          target: new THREE.Vector3(0, isPortrait ? 1.98 : 2.12, 0),
         };
     }
   }
@@ -107,7 +117,7 @@ export function createCamera(width, height) {
     resize(newWidth, newHeight) {
       const nextAspect = Math.max(newWidth / Math.max(newHeight, 1), 0.3);
       camera.aspect = nextAspect;
-      camera.fov = nextAspect < 0.8 ? 46 : 38;
+      camera.fov = computeResponsiveFov(nextAspect);
       camera.updateProjectionMatrix();
     },
   };
