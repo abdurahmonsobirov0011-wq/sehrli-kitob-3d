@@ -90,7 +90,7 @@ export function createCamera(width, height) {
           position: new THREE.Vector3(
             0,
             2.45,
-            isPortrait ? 13.8 * Math.min(1.25, portraitScale * 0.72) : 10.6
+            isPortrait ? 11.5 * Math.min(1.25, portraitScale * 0.72) : 8.78
           ),
           target: new THREE.Vector3(0, isPortrait ? 2.02 : 2.12, 0),
         };
