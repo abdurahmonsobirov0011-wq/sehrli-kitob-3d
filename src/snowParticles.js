@@ -138,6 +138,7 @@ export function createSnowAndMagicParticles({
 
   const snowPoints = new THREE.Points(snowGeo, snowMat);
   snowPoints.renderOrder = 15;
+  snowPoints.frustumCulled = false;
   snowPoints.name = 'SnowParticles';
 
   // --- MAGICAL GOLDEN DUST PARTICLES (OUTSIDE & PHASE 1 INTRO VORTEX) ---
@@ -192,14 +193,74 @@ export function createSnowAndMagicParticles({
 
   const goldPoints = new THREE.Points(goldGeo, goldMat);
   goldPoints.renderOrder = 26;
+  goldPoints.frustumCulled = false;
   goldPoints.name = 'GoldenMagicDust';
+
+  // --- UNIFIED AMBIENT SNOWFALL OVERLAY (works identically on ALL 12 pages!) ---
+  const ambCount = isMobile ? 95 : 150;
+  const ambPositions = new Float32Array(ambCount * 3);
+  const ambSpeeds = new Float32Array(ambCount);
+  const ambPhases = new Float32Array(ambCount);
+  const ambDrift = new Float32Array(ambCount);
+  const ambSizes = new Float32Array(ambCount);
+
+  for (let i = 0; i < ambCount; i++) {
+    ambPositions[i * 3] = (Math.random() - 0.5) * 4.4;
+    ambPositions[i * 3 + 1] = 0.4 + Math.random() * 4.9;
+    ambPositions[i * 3 + 2] = 0.25 + Math.random() * 0.65;
+    ambSpeeds[i] = 0.22 + Math.random() * 0.34;
+    ambPhases[i] = Math.random() * Math.PI * 2;
+    ambDrift[i] = 0.14 + Math.random() * 0.22;
+    ambSizes[i] = 0.028 + Math.random() * 0.044;
+  }
+
+  const ambGeo = new THREE.BufferGeometry();
+  ambGeo.setAttribute('position', new THREE.BufferAttribute(ambPositions, 3));
+  ambGeo.setAttribute('aSize', new THREE.BufferAttribute(ambSizes, 1));
+
+  const ambMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    uniforms: {
+      uTexture: { value: snowTex },
+      uOpacity: { value: 0.0 },
+      uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 2) },
+    },
+    vertexShader: /* glsl */ `
+      attribute float aSize;
+      uniform float uPixelRatio;
+      void main() {
+        vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+        gl_Position = projectionMatrix * mvPos;
+        gl_PointSize = clamp(aSize * 410.0 * uPixelRatio / max(0.5, -mvPos.z), 1.5, 14.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D uTexture;
+      uniform float uOpacity;
+      void main() {
+        vec4 tex = texture2D(uTexture, gl_PointCoord);
+        if (tex.a < 0.02) discard;
+        gl_FragColor = vec4(tex.rgb * 1.05, tex.a * uOpacity);
+      }
+    `,
+  });
+
+  const ambientSnowPoints = new THREE.Points(ambGeo, ambMat);
+  ambientSnowPoints.renderOrder = 30;
+  ambientSnowPoints.frustumCulled = false;
+  ambientSnowPoints.visible = false;
+  ambientSnowPoints.name = 'UnifiedPageSnowOverlay';
 
   let snowIntensity = 0.8; // controlled by user slider [0..1]
   let snowReveal = 0.0; // controlled by animation timeline [0..1]
+  let ambientSnowReveal = 0.0; // active identically across ALL 12 video pages!
   let gatherFactor = 1.0; // 1 = vortex gathered toward center in Phase 1, 0 = ambient book shimmer
 
   return {
     snowPoints,
+    ambientSnowPoints,
     goldPoints,
     setSnowIntensity(val) {
       snowIntensity = Math.max(0, Math.min(1, val));
@@ -207,6 +268,9 @@ export function createSnowAndMagicParticles({
     getSnowIntensity: () => snowIntensity,
     setSnowReveal(val) {
       snowReveal = Math.max(0, Math.min(1, val));
+    },
+    setAmbientSnowReveal(val) {
+      ambientSnowReveal = Math.max(0, Math.min(1, val));
     },
     setGatherFactor(val) {
       gatherFactor = Math.max(0, Math.min(1, val));
@@ -221,6 +285,31 @@ export function createSnowAndMagicParticles({
       snowGeo.setDrawRange(0, activeCount);
       snowMat.uniforms.uOpacity.value = snowReveal * (0.28 + snowIntensity * 0.72);
       snowPoints.visible = snowReveal > 0.005 && activeCount > 0;
+
+      // Update unified ambient snowfall overlay (Pages 1–12)
+      const activeAmb = Math.floor(ambCount * Math.max(0.0, snowIntensity));
+      ambGeo.setDrawRange(0, activeAmb);
+      ambMat.uniforms.uOpacity.value = ambientSnowReveal * (0.14 + snowIntensity * 0.34);
+      ambientSnowPoints.visible = ambientSnowReveal > 0.005 && activeAmb > 0;
+
+      if (ambientSnowPoints.visible) {
+        const ambSpeedMul = 0.45 + snowIntensity * 0.85;
+        const aArr = ambGeo.attributes.position.array;
+        for (let i = 0; i < activeAmb; i++) {
+          const idx = i * 3;
+          let y = aArr[idx + 1] - ambSpeeds[i] * ambSpeedMul * safeDt;
+          let x = aArr[idx] + Math.sin(elapsed * 0.9 + ambPhases[i]) * ambDrift[i] * safeDt;
+          if (y < 0.35) {
+            y = 5.3;
+            x = (Math.random() - 0.5) * 4.4;
+          }
+          if (x > 2.3) x = -2.3;
+          if (x < -2.3) x = 2.3;
+          aArr[idx] = x;
+          aArr[idx + 1] = y;
+        }
+        ambGeo.attributes.position.needsUpdate = true;
+      }
 
       // Skip snow physics loop entirely when hidden (closed book / Page 2 carousel)
       if (snowPoints.visible) {
@@ -281,6 +370,8 @@ export function createSnowAndMagicParticles({
       goldTex.dispose();
       snowGeo.dispose();
       snowMat.dispose();
+      ambGeo.dispose();
+      ambMat.dispose();
       goldGeo.dispose();
       goldMat.dispose();
     },

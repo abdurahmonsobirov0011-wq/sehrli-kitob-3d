@@ -22,7 +22,7 @@ export function createRenderer(container, isMobile) {
     powerPreference: 'high-performance',
   });
 
-  const maxRatio = isMobile ? 1.25 : 1.5;
+  const maxRatio = isMobile ? 2.0 : 2.0;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxRatio));
   renderer.setSize(container.clientWidth || window.innerWidth, container.clientHeight || window.innerHeight);
 
@@ -37,8 +37,9 @@ export function createRenderer(container, isMobile) {
 
   return {
     renderer,
+    getMaxAnisotropy: () => renderer.capabilities.getMaxAnisotropy(),
     resize(width, height, mobileFlag) {
-      const cap = mobileFlag ? 1.25 : 1.5;
+      const cap = mobileFlag ? 2.0 : 2.0;
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, cap));
       renderer.setSize(width, height);
     },

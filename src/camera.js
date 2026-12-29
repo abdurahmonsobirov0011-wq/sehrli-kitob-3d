@@ -58,6 +58,42 @@ export function createCamera(width, height) {
           position: new THREE.Vector3(0, 2.15, isPortrait ? 4.35 : 3.25),
           target: new THREE.Vector3(0, 1.82, 0),
         };
+      case 'particleDiorama':
+        return {
+          position: new THREE.Vector3(
+            0,
+            isPortrait ? 4.4 : 4.15,
+            isPortrait ? 13.2 * Math.min(1.28, portraitScale * 0.74) : 11.4
+          ),
+          target: new THREE.Vector3(0, isPortrait ? 1.88 : 1.95, 0),
+        };
+      case 'heroClean':
+        return {
+          position: new THREE.Vector3(
+            0,
+            isPortrait ? 2.85 : 2.35,
+            isPortrait ? 9.8 * Math.min(1.25, portraitScale * 0.72) : 7.85
+          ),
+          target: new THREE.Vector3(0, isPortrait ? 1.15 : 1.28, 0),
+        };
+      case 'heroBookClean':
+        return {
+          position: new THREE.Vector3(
+            0,
+            isPortrait ? 4.25 : 3.65,
+            isPortrait ? 10.6 * Math.min(1.28, portraitScale * 0.72) : 8.65
+          ),
+          target: new THREE.Vector3(0, isPortrait ? 1.05 : 1.12, 0),
+        };
+      case 'asciiFrame':
+        return {
+          position: new THREE.Vector3(
+            0,
+            2.45,
+            isPortrait ? 13.8 * Math.min(1.25, portraitScale * 0.72) : 10.6
+          ),
+          target: new THREE.Vector3(0, isPortrait ? 2.02 : 2.12, 0),
+        };
     }
   }
 

@@ -3,18 +3,12 @@ import { createScene } from './scene.js';
 import { createRenderer } from './renderer.js';
 import { createCamera } from './camera.js';
 import { createLighting } from './lighting.js';
-import { createMagicIntroOrnament } from './bookDecorations.js';
 import { createEnchantedBook } from './book.js';
-import { createGoldenPedestal } from './pedestal.js';
-import { createCandles } from './candles.js';
-import { createSnowGlobe } from './snowGlobe.js';
-import { createHumanCharacter } from './humanCharacter.js';
-import { createRoyalCarousel } from './carousel.js';
-import { createPhotoPageStage, createVideoPageStage } from './mediaFrames.js';
-import { createDanceAnimator } from './danceAnimation.js';
+import { createHdAsciiVideoStage } from './videoScenes/hdAsciiVideoStage.js';
 import { createSnowAndMagicParticles } from './snowParticles.js';
 import { createAnimationController } from './animationController.js';
 import { setupInteractions } from './interaction.js';
+import { PAGES_CONFIG, SHARED_STAGE_CONFIG } from './pagesConfig.js';
 
 function detectMobile() {
   return window.innerWidth <= 768 || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
@@ -43,53 +37,35 @@ function initApp() {
   const cameraObj = createCamera(width, height);
   const lighting = createLighting(sceneObj.scene, rendererObj.renderer, isMobile);
 
-  // Build all 3D objects procedurally from scratch in Three.js
-  const magicOrnament = createMagicIntroOrnament();
-  sceneObj.scene.add(magicOrnament.group);
-
+  // Yopiq boshlang'ich/yakuniy holat uchun 3D qadimiy kitob
   const book = createEnchantedBook(rendererObj.renderer);
   sceneObj.scene.add(book.group);
 
-  const pedestal = createGoldenPedestal();
-  sceneObj.scene.add(pedestal.group);
+  // BARCHA 12 SAHIFA (1–4 va 5–12) YAGONA SHABLON ASOSIDA QURILADI!
+  const maxAnisotropy = rendererObj.getMaxAnisotropy?.() || 1;
+  const pageStages = PAGES_CONFIG.map((cfg) => {
+    const stage = createHdAsciiVideoStage({
+      ...SHARED_STAGE_CONFIG,
+      ...cfg,
+      maxAnisotropy,
+    });
+    stage.setReveal(0);
+    sceneObj.scene.add(stage.group);
+    return stage;
+  });
 
-  const candles = createCandles(isMobile);
-  sceneObj.scene.add(candles.group);
-
-  const snowGlobe = createSnowGlobe();
-  sceneObj.scene.add(snowGlobe.group);
-
-  const character = createHumanCharacter(snowGlobe.stageY);
-  snowGlobe.group.add(character.root);
-
-  const carousel = createRoyalCarousel();
-  carousel.setReveal(0);
-  sceneObj.scene.add(carousel.group);
-
-  const photoStage = createPhotoPageStage();
-  photoStage.setReveal(0);
-  sceneObj.scene.add(photoStage.group);
-
-  const videoStage = createVideoPageStage();
-  videoStage.setReveal(0);
-  sceneObj.scene.add(videoStage.group);
-
-  const danceAnimator = createDanceAnimator(character.parts);
-
+  // Barcha 12 sahifada bir xil ishlaydigan qor va zarrachalar tizimi
   const particles = createSnowAndMagicParticles({
-    globeCenterY: snowGlobe.centerY,
-    globeRadius: snowGlobe.radius,
-    stageY: snowGlobe.stageY,
+    globeCenterY: 2.18,
+    globeRadius: 1.24,
+    stageY: 1.0,
     isMobile,
   });
-  snowGlobe.group.add(particles.snowPoints);
+  sceneObj.scene.add(particles.ambientSnowPoints);
   sceneObj.scene.add(particles.goldPoints);
 
-  // Setup OrbitControls, audio & UI interaction
-  let animationController = null;
   const interactionRef = { current: null };
 
-  // We create a light proxy for animationController that forwards controls & phase callbacks
   const proxyControls = {
     get enabled() {
       return interactionRef.current ? interactionRef.current.controls.enabled : true;
@@ -98,28 +74,22 @@ function initApp() {
       if (interactionRef.current) interactionRef.current.controls.enabled = v;
     },
     get target() {
-      return interactionRef.current ? interactionRef.current.controls.target : cameraObj.getResponsivePreset('hero').target;
+      return interactionRef.current
+        ? interactionRef.current.controls.target
+        : cameraObj.getResponsivePreset(SHARED_STAGE_CONFIG.cameraPreset).target;
     },
     update() {
       if (interactionRef.current) interactionRef.current.controls.update();
     },
   };
 
-  animationController = createAnimationController({
+  const animationController = createAnimationController({
     sceneObj,
     lighting,
     cameraObj,
     controls: proxyControls,
-    magicOrnament,
     book,
-    pedestal,
-    candles,
-    snowGlobe,
-    character,
-    carousel,
-    photoStage,
-    videoStage,
-    danceAnimator,
+    pageStages,
     particles,
     onPhaseChange: (text, fadeOut) => {
       interactionRef.current?.updatePhaseUI(text, fadeOut);
@@ -133,16 +103,14 @@ function initApp() {
     cameraObj,
     domElement: rendererObj.renderer.domElement,
     animationController,
-    danceAnimator,
-    carousel,
-    videoStage,
+    pageStages,
     particles,
   });
 
-  // Keep the antique book gracefully CLOSED in outer space until the user clicks "Ochish"
+  // Dastlabki holat: yopiq sehrli kitob markazda kutib turadi
   animationController.showClosedIntro();
 
-  // Responsive resize handler
+  // Ekran o'lchami o'zgarganda adaptiv yangilash
   const onResize = () => {
     const w = container.clientWidth || window.innerWidth;
     const h = container.clientHeight || window.innerHeight;
@@ -152,7 +120,7 @@ function initApp() {
   };
   window.addEventListener('resize', onResize, { passive: true });
 
-  // Main real-time render loop
+  // Asosiy 60 FPS render sikli
   let rafId = 0;
   let lastTime = performance.now();
   let elapsed = 0;
@@ -164,13 +132,9 @@ function initApp() {
     elapsed += dt;
 
     sceneObj.update(elapsed);
-    magicOrnament.update(elapsed);
-    candles.update(elapsed);
-    snowGlobe.update(elapsed);
-    carousel.update(dt, elapsed);
-    photoStage.update(elapsed);
-    videoStage.update(elapsed);
-    danceAnimator.update(dt);
+    for (let i = 0; i < pageStages.length; i++) {
+      pageStages[i].update(dt, elapsed);
+    }
     particles.update(dt, elapsed);
     interactionRef.current?.update();
 
@@ -179,22 +143,17 @@ function initApp() {
 
   rafId = window.requestAnimationFrame(animate);
 
-  // Clean up WebGL & listeners on unload
+  // Xotira va WebGL resurslarini tozalash
   window.addEventListener('beforeunload', () => {
     window.cancelAnimationFrame(rafId);
     window.removeEventListener('resize', onResize);
     animationController.dispose();
     interactionRef.current?.dispose();
     particles.dispose();
-    character.dispose();
-    carousel.dispose();
-    photoStage.dispose();
-    videoStage.dispose();
-    snowGlobe.dispose();
-    candles.dispose();
-    pedestal.dispose();
+    for (let i = 0; i < pageStages.length; i++) {
+      pageStages[i].dispose();
+    }
     book.dispose();
-    magicOrnament.dispose();
     lighting.dispose();
     sceneObj.dispose();
     rendererObj.dispose();

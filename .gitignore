@@ -6,3 +6,10 @@ dist/
 .DS_Store
 Thumbs.db
 backend/kitob.sqlite
+__pycache__/
+*.pyc
+*.tmp.mp4
+public/media/page1_py.mp4
+public/media/page2_py.mp4
+public/media/page3_py.mp4
+public/media/page4_py.mp4

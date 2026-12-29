@@ -291,6 +291,12 @@ export function createScene() {
     auraDisc,
     lightBeam,
     backHalo,
+    setDarkAsciiMode(active) {
+      skyDome.visible = !active;
+      starField.visible = !active;
+      stage.visible = !active;
+      scene.background.set(active ? '#000000' : '#03020a');
+    },
     update(elapsed) {
       coneMat.uniforms.uTime.value = elapsed;
       skyDome.rotation.y = elapsed * 0.004;

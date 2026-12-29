@@ -1,235 +1,17 @@
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 
 /**
- * Pure Web Audio API magical music-box waltz & soft winter sparkle pad.
- * Zero external audio files required — plays nostalgia-evoking celesta chords!
- */
-function createMagicalSoundscape() {
-  let ctx = null;
-  let masterGain = null;
-  let scheduler = null;
-  let enabled = false;
-  let noteStep = 0;
-
-  // User-supplied songs loaded from PHP/SQL backend or public/music/playlist.json (pre-populated defaults prevent click race!)
-  let playlist = {
-    page1: 'page1.m4a',
-    page2: 'page2.m4a',
-    page3: 'page3.mp3',
-    tracks: ['page1.m4a', 'page2.m4a', 'page3.mp3'],
-  };
-  let activePageIdx = 0;
-  let audioEl = null;
-  let activeTrackUrl = '';
-
-  // Try PHP + SQL backend API first, fall back cleanly to static playlist.json
-  function applyPlaylistData(data) {
-    if (data && typeof data === 'object') {
-      playlist = {
-        page1: typeof data.page1 === 'string' && data.page1.trim() ? data.page1.trim() : playlist.page1,
-        page2: typeof data.page2 === 'string' && data.page2.trim() ? data.page2.trim() : playlist.page2,
-        page3: typeof data.page3 === 'string' && data.page3.trim() ? data.page3.trim() : playlist.page3,
-        tracks: Array.isArray(data.tracks) && data.tracks.length ? data.tracks.filter(Boolean) : playlist.tracks,
-      };
-    }
-  }
-
-  fetch('./backend/api/tracks.php')
-    .then((res) => (res.ok ? res.json() : Promise.reject(new Error('no-php'))))
-    .then((data) => {
-      if (data && data.ok) {
-        applyPlaylistData(data);
-      } else {
-        throw new Error('api-error');
-      }
-    })
-    .catch(() => {
-      fetch('./music/playlist.json')
-        .then((res) => (res.ok ? res.json() : null))
-        .then(applyPlaylistData)
-        .catch(() => {});
-    });
-
-  function getTrackForPage(pageIdx) {
-    const pick = pageIdx === 2 ? playlist.page3 : pageIdx === 1 ? playlist.page2 : playlist.page1;
-    const file = pick || playlist.tracks[pageIdx] || playlist.tracks[0] || '';
-    if (!file) return '';
-    return file.startsWith('http') || file.startsWith('./') || file.startsWith('/')
-      ? file
-      : `./music/${file}`;
-  }
-
-  function stopSynth() {
-    if (scheduler) {
-      window.clearInterval(scheduler);
-      scheduler = null;
-    }
-  }
-
-  function stopAudioEl() {
-    if (audioEl) {
-      audioEl.pause();
-    }
-  }
-
-  // Romantic Bollywood/waltz-flavored pentatonic-minor music box motif (Hz)
-  const melody = [
-    523.25, 659.25, 783.99, 987.77, 880.0, 783.99,
-    659.25, 587.33, 659.25, 783.99, 659.25, 523.25,
-    493.88, 587.33, 739.99, 880.0, 783.99, 659.25,
-    587.33, 493.88, 523.25, 659.25, 783.99, 1046.5,
-  ];
-  const bass = [130.81, 146.83, 164.81, 130.81];
-
-  function playChime(freq, duration = 1.9, gainLevel = 0.085, wave = 'sine') {
-    if (!ctx || !masterGain || !enabled) return;
-    const now = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    const harm = ctx.createOscillator();
-    const env = ctx.createGain();
-
-    osc.type = wave;
-    osc.frequency.setValueAtTime(freq, now);
-    harm.type = 'triangle';
-    harm.frequency.setValueAtTime(freq * 2.0, now);
-
-    const harmGain = ctx.createGain();
-    harmGain.gain.setValueAtTime(0.18, now);
-
-    env.gain.setValueAtTime(0.0001, now);
-    env.gain.exponentialRampToValueAtTime(gainLevel, now + 0.018);
-    env.gain.exponentialRampToValueAtTime(0.0001, now + duration);
-
-    osc.connect(env);
-    harm.connect(harmGain);
-    harmGain.connect(env);
-    env.connect(masterGain);
-
-    osc.start(now);
-    harm.start(now);
-    osc.stop(now + duration + 0.05);
-    harm.stop(now + duration + 0.05);
-  }
-
-  function startSynth() {
-    if (!ctx) {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return false;
-      ctx = new AudioCtx();
-      masterGain = ctx.createGain();
-      masterGain.gain.value = 0.36;
-      masterGain.connect(ctx.destination);
-    }
-    if (ctx.state === 'suspended') {
-      ctx.resume().catch(() => {});
-    }
-    if (!scheduler) {
-      playChime(melody[0], 2.2, 0.09);
-      scheduler = window.setInterval(() => {
-        if (!enabled) return;
-        const note = melody[noteStep % melody.length];
-        playChime(note, 2.05, 0.085, 'sine');
-        if (noteStep % 6 === 0) {
-          const bNote = bass[Math.floor(noteStep / 6) % bass.length];
-          playChime(bNote, 3.8, 0.05, 'triangle');
-        }
-        noteStep += 1;
-      }, 640);
-    }
-    return true;
-  }
-
-  function startCurrentTrack() {
-    const url = getTrackForPage(activePageIdx);
-    if (!url) {
-      stopAudioEl();
-      return startSynth();
-    }
-    stopSynth();
-    if (!audioEl) {
-      audioEl = new Audio();
-      audioEl.loop = true;
-      audioEl.preload = 'metadata'; // streams on demand — keeps memory tiny!
-      audioEl.volume = 0.65;
-    }
-    if (activeTrackUrl !== url) {
-      // Gracefully swap source without piling up Audio objects in RAM
-      audioEl.pause();
-      activeTrackUrl = url;
-      audioEl.src = url;
-      audioEl.currentTime = 0;
-    }
-    const playPromise = audioEl.play();
-    if (playPromise && typeof playPromise.then === 'function') {
-      playPromise.catch(() => {
-        // If browser blocks autoplay before user gesture, wait silently for next click
-      });
-    }
-    return true;
-  }
-
-  function stop() {
-    enabled = false;
-    stopSynth();
-    stopAudioEl();
-  }
-
-  return {
-    setPage(pageIdx) {
-      activePageIdx = pageIdx;
-      if (enabled) {
-        startCurrentTrack();
-      }
-    },
-    /**
-     * Automatically starts the song for the given page on user interaction
-     * (unless the user explicitly muted sound).
-     */
-    playPageAuto(pageIdx) {
-      activePageIdx = pageIdx;
-      enabled = true;
-      return startCurrentTrack();
-    },
-    pauseAuto() {
-      enabled = false;
-      stopSynth();
-      stopAudioEl();
-    },
-    isEnabled: () => enabled,
-    toggle() {
-      if (enabled) {
-        stop();
-        return false;
-      }
-      enabled = true;
-      return startCurrentTrack();
-    },
-    dispose() {
-      stop();
-      if (audioEl) {
-        audioEl.src = '';
-        audioEl = null;
-      }
-      if (ctx) {
-        ctx.close().catch(() => {});
-        ctx = null;
-      }
-    },
-  };
-}
-
-/**
- * Connects OrbitControls (mouse & touch pinch/drag), every UI control button,
- * Snow Intensity slider, bidirectional Camera Zoom slider, Reset Camera,
- * Sound toggle, and responsive mobile Controls drawer toggle.
+ * Yagona UI va kamera boshqaruv moduli (1–12-sahifalar uchun 100% bir xil).
+ *
+ * Barcha tugmalar (Qayta, Ochish, Yopish, Pauza/Davom, Tiklash,
+ * Ovoz yoniq/o'chiq, Qaytish, Keyingi sahifa) hamda Qor va Masshtab
+ * slayderlari barcha 12 sahifada bir xil ishlaydi.
  */
 export function setupInteractions({
   cameraObj,
   domElement,
   animationController,
-  danceAnimator,
-  carousel,
-  videoStage,
+  pageStages,
   particles,
 }) {
   const minDistance = 2.65;
@@ -242,12 +24,10 @@ export function setupInteractions({
   controls.minDistance = minDistance;
   controls.maxDistance = maxDistance;
   controls.minPolarAngle = 0.18;
-  controls.maxPolarAngle = Math.PI * 0.485; // keep camera gracefully above stage floor
+  controls.maxPolarAngle = Math.PI * 0.485;
   controls.target.set(0, 1.45, 0);
 
-  const soundscape = createMagicalSoundscape();
-
-  // DOM references
+  // DOM elementlar
   const btnReplay = document.getElementById('btn-replay');
   const btnOpen = document.getElementById('btn-open-book');
   const btnClose = document.getElementById('btn-close-book');
@@ -274,6 +54,15 @@ export function setupInteractions({
 
   let isZoomDragging = false;
   let userMuted = false;
+  let isPlaying = true;
+
+  function pauseAllStages(exceptIdx = -1) {
+    for (let i = 0; i < pageStages.length; i++) {
+      if (i !== exceptIdx) {
+        pageStages[i]?.pause?.();
+      }
+    }
+  }
 
   function syncSoundButtonUI(active) {
     if (iconSoundOn) iconSoundOn.style.display = active ? '' : 'none';
@@ -283,26 +72,27 @@ export function setupInteractions({
     btnSound?.classList.toggle('is-active', active);
   }
 
-  function tryAutoPlayPage(pageIdx) {
-    if (pageIdx === 3) {
-      // PAGE 4 — play uploaded video WITH its own original audio (pause background music so zero overlap!)
-      soundscape.pauseAuto();
-      if (videoStage) {
-        videoStage.setMuted(userMuted);
-        videoStage.play();
-      }
-      syncSoundButtonUI(!userMuted);
-      return;
-    }
+  function syncPlayButtonUI(playing) {
+    if (iconDancePause) iconDancePause.style.display = playing ? '' : 'none';
+    if (iconDancePlay) iconDancePlay.style.display = playing ? 'none' : '';
+    if (labelDance) labelDance.textContent = playing ? 'Pauza' : 'Davom';
+    btnDance?.classList.toggle('is-active', !playing);
+  }
 
-    // Leave Page 4 -> pause video immediately
-    videoStage?.pause();
+  function playActivePage(pageIdx, { fromStart = false } = {}) {
+    pauseAllStages(pageIdx);
+    const activeStage = pageStages[pageIdx];
+    if (!activeStage) return;
 
-    if (userMuted) return;
-    if (pageIdx === 0 || pageIdx === 1 || pageIdx === 2) {
-      soundscape.playPageAuto(pageIdx);
-      syncSoundButtonUI(true);
+    isPlaying = true;
+    syncPlayButtonUI(true);
+    activeStage.setMuted?.(userMuted);
+    if (fromStart) {
+      activeStage.restart?.();
+    } else {
+      activeStage.play?.({ fromStart: false });
     }
+    syncSoundButtonUI(!userMuted);
   }
 
   function updatePhaseUI(text, fadeOut = false) {
@@ -316,10 +106,7 @@ export function setupInteractions({
     if (pageCounter) pageCounter.textContent = `${currentIdx + 1} / ${total}`;
     if (btnPrevPage) btnPrevPage.disabled = currentIdx <= 0;
     if (btnNextPage) btnNextPage.disabled = currentIdx >= total - 1;
-    if (currentIdx !== 3) {
-      videoStage?.pause();
-      soundscape.setPage(currentIdx);
-    }
+    pauseAllStages(currentIdx);
   }
 
   function syncZoomSliderFromCamera() {
@@ -341,87 +128,96 @@ export function setupInteractions({
     controls.update();
   }
 
-  // Button listeners
+  // Barcha tugma hodisalari (1–12-sahifalarda 100% bir xil!)
   const onReplay = () => {
-    animationController.playFullSequence();
-    tryAutoPlayPage(0);
+    const { current } = animationController.getStepInfo();
+    animationController.goToStep(current);
+    playActivePage(current, { fromStart: true });
   };
+
   const onOpen = () => {
-    const info = animationController.getStepInfo();
+    const { current } = animationController.getStepInfo();
+    const wasOpen = animationController.isBookOpen();
     animationController.openBookAction();
-    tryAutoPlayPage(info.current);
+    playActivePage(current, { fromStart: !wasOpen });
   };
+
   const onClose = () => {
     animationController.closeBookAction();
-    soundscape.pauseAuto();
-    videoStage?.pause();
+    pauseAllStages(-1);
+    isPlaying = false;
+    syncPlayButtonUI(true);
     syncSoundButtonUI(false);
   };
-  const onToggleDance = () => {
-    const nextState = !danceAnimator.isPlaying();
-    danceAnimator.setPlaying(nextState);
-    carousel?.setPlaying(nextState);
-    const info = animationController.getStepInfo();
-    if (info.current === 3 && videoStage) {
-      if (nextState) videoStage.play();
-      else videoStage.pause();
-    }
-    if (iconDancePause) iconDancePause.style.display = nextState ? '' : 'none';
-    if (iconDancePlay) iconDancePlay.style.display = nextState ? 'none' : '';
-    if (labelDance) labelDance.textContent = nextState ? 'Pauza' : 'Davom';
-    btnDance?.classList.toggle('is-active', !nextState);
+
+  const onTogglePlay = () => {
+    const { current } = animationController.getStepInfo();
+    const activeStage = pageStages[current];
+    if (!activeStage || !animationController.isBookOpen()) return;
+    isPlaying = !isPlaying;
+    activeStage.setPlaying(isPlaying);
+    syncPlayButtonUI(isPlaying);
   };
+
   const onResetCamera = () => {
     animationController.resetCameraSmooth();
   };
+
   const onPrevPage = () => {
     animationController.prevStep();
-    const info = animationController.getStepInfo();
-    tryAutoPlayPage(info.current);
+    const { current } = animationController.getStepInfo();
+    playActivePage(current, { fromStart: true });
   };
+
   const onNextPage = () => {
     animationController.nextStep();
-    const info = animationController.getStepInfo();
-    tryAutoPlayPage(info.current);
+    const { current } = animationController.getStepInfo();
+    playActivePage(current, { fromStart: true });
   };
+
   const onKeyDown = (e) => {
     const tag = e.target?.tagName?.toLowerCase();
     if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
     if (e.key === 'ArrowRight') {
-      animationController.nextStep();
-      tryAutoPlayPage(animationController.getStepInfo().current);
+      onNextPage();
     } else if (e.key === 'ArrowLeft') {
-      animationController.prevStep();
-      tryAutoPlayPage(animationController.getStepInfo().current);
+      onPrevPage();
+    } else if (e.key === ' ') {
+      e.preventDefault();
+      onTogglePlay();
     }
   };
+
   const onToggleSound = () => {
-    const info = animationController.getStepInfo();
-    if (info.current === 3 && videoStage) {
-      userMuted = !userMuted;
-      videoStage.setMuted(userMuted);
-      if (!userMuted) videoStage.play();
-      syncSoundButtonUI(!userMuted);
-      return;
+    const { current } = animationController.getStepInfo();
+    const activeStage = pageStages[current];
+    userMuted = !userMuted;
+    if (activeStage) {
+      activeStage.setMuted?.(userMuted);
+      if (!userMuted && isPlaying && animationController.isBookOpen()) {
+        activeStage.play?.({ fromStart: false });
+      }
     }
-    const active = soundscape.toggle();
-    userMuted = !active;
-    syncSoundButtonUI(active);
+    syncSoundButtonUI(!userMuted);
   };
+
   const onSnowInput = (e) => {
     const pct = Number(e.target.value);
     particles.setSnowIntensity(pct / 100);
     if (snowValEl) snowValEl.textContent = `${pct}%`;
   };
+
   const onZoomInput = (e) => {
     isZoomDragging = true;
     const pct = Number(e.target.value);
     if (zoomValEl) zoomValEl.textContent = `${pct}%`;
     applyZoomFromSlider(pct);
   };
+
   const onZoomEnd = () => {
     isZoomDragging = false;
   };
+
   const onToggleDock = () => {
     const collapsed = controlDock?.classList.toggle('is-collapsed');
     controlsToggle?.setAttribute('aria-expanded', String(!collapsed));
@@ -430,7 +226,7 @@ export function setupInteractions({
   btnReplay?.addEventListener('click', onReplay);
   btnOpen?.addEventListener('click', onOpen);
   btnClose?.addEventListener('click', onClose);
-  btnDance?.addEventListener('click', onToggleDance);
+  btnDance?.addEventListener('click', onTogglePlay);
   btnReset?.addEventListener('click', onResetCamera);
   btnPrevPage?.addEventListener('click', onPrevPage);
   btnNextPage?.addEventListener('click', onNextPage);
@@ -442,16 +238,12 @@ export function setupInteractions({
   sliderZoom?.addEventListener('pointerup', onZoomEnd);
   controlsToggle?.addEventListener('click', onToggleDock);
 
-  // Keep mobile screens unobstructed by collapsing the glass control dock initially & on narrow resize
+  // Mobil ekranlarda panelni ixcham yig'ish
   const syncDockCollapse = () => {
     if (!controlDock) return;
-    if (window.innerWidth <= 720) {
-      controlDock.classList.add('is-collapsed');
-      controlsToggle?.setAttribute('aria-expanded', 'false');
-    } else {
-      controlDock.classList.remove('is-collapsed');
-      controlsToggle?.setAttribute('aria-expanded', 'true');
-    }
+    const isNarrow = window.innerWidth <= 720;
+    controlDock.classList.toggle('is-collapsed', isNarrow);
+    controlsToggle?.setAttribute('aria-expanded', String(!isNarrow));
   };
   syncDockCollapse();
   window.addEventListener('resize', syncDockCollapse, { passive: true });
@@ -466,11 +258,10 @@ export function setupInteractions({
     },
     dispose() {
       controls.dispose();
-      soundscape.dispose();
       btnReplay?.removeEventListener('click', onReplay);
       btnOpen?.removeEventListener('click', onOpen);
       btnClose?.removeEventListener('click', onClose);
-      btnDance?.removeEventListener('click', onToggleDance);
+      btnDance?.removeEventListener('click', onTogglePlay);
       btnReset?.removeEventListener('click', onResetCamera);
       btnPrevPage?.removeEventListener('click', onPrevPage);
       btnNextPage?.removeEventListener('click', onNextPage);
